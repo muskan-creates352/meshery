@@ -56,8 +56,16 @@ mesheryctl registry update --spreadsheet-id 1DZHnzxYWOlJ69Oguz4LkRVTFM79kC2tuvdw
 // Updating models in the meshery/meshery repository based on flag
 mesheryctl registry update --spreadsheet-id 1DZHnzxYWOlJ69Oguz4LkRVTFM79kC2tuvdwizOJmeMw --spreadsheet-cred "$CRED" --model "[model-name]"
 	`,
-	PreRunE: func(cmd *cobra.Command, args []string) error {
-
+	// registry update selects a model with --model and takes no positional
+	// arguments. Without this, `registry update my-model` would run the full
+	// update and silently ignore my-model.
+	Args: func(_ *cobra.Command, args []string) error {
+		if len(args) != 0 {
+			return utils.ErrInvalidArgument(fmt.Errorf("unexpected argument(s) %q: registry update takes no arguments; select a model with --model", args))
+		}
+		return nil
+	},
+	RunE: func(cmd *cobra.Command, args []string) error {
 		err := os.MkdirAll(logDirPath, 0755)
 		if err != nil {
 			return ErrUpdateRegistry(err, modelLocation)
@@ -68,9 +76,12 @@ mesheryctl registry update --spreadsheet-id 1DZHnzxYWOlJ69Oguz4LkRVTFM79kC2tuvdw
 		if err != nil {
 			return ErrUpdateRegistry(err, modelLocation)
 		}
-		return nil
-	},
-	RunE: func(cmd *cobra.Command, args []string) error {
+		defer func() {
+			if logFile != nil {
+				_ = logFile.Close()
+				logFile = nil
+			}
+		}()
 
 		// When the user did not pass --input explicitly, auto-detect the
 		// repo-root models directory so the command works whether it is run
